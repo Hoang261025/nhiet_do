@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Temperature Monitor</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            max-width: 800px;
+            width: 100%;
+        }
+        
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+        }
+        
+        .status {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        
+        .status.online {
+            background: #d4edda;
+            color: #155724;
+        }
+        
+        .status.offline {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        
+        .data-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .data-card {
+            background: #f8f9fa;
+            padding: 25px;
+            border-radius: 15px;
+            text-align: center;
+            transition: transform 0.3s;
+        }
+        
+        .data-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+        }
+        
+        .data-card.temp {
+            border-left: 5px solid #ff6b6b;
+        }
+        
+        .data-card.humi {
+            border-left: 5px solid #4ecdc4;
+        }
+        
+        .data-card.gps {
+            border-left: 5px solid #45b7d1;
+        }
+        
+        .data-card.time {
+            border-left: 5px solid #96ceb4;
+        }
+        
+        .data-value {
+            font-size: 42px;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+        
+        .data-label {
+            color: #666;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .data-unit {
+            font-size: 20px;
+            color: #888;
+            font-weight: normal;
+        }
+        
+        .map-placeholder {
+            background: #e9ecef;
+            border-radius: 10px;
+            padding: 20px;
+            text-align: center;
+            margin-top: 20px;
+        }
+        
+        .coordinates {
+            font-family: monospace;
+            background: #333;
+            color: white;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        
+        .last-update {
+            text-align: center;
+            color: #666;
+            font-size: 14px;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>
+            <span style="color: #ff6b6b;">🌡️</span>
+            Temperature & GPS Monitor
+        </h1>
+        
+        <div id="status" class="status">
+            <div id="statusText">Đang kết nối đến Firebase...</div>
+            <div id="connectionStatus"></div>
+        </div>
+        
+        <div class="data-grid">
+            <div class="data-card temp">
+                <div class="data-label">Nhiệt độ</div>
+                <div class="data-value">
+                    <span id="temperature">0.0</span>
+                    <span class="data-unit">°C</span>
+                </div>
+                <div id="tempTime">--:--:--</div>
+            </div>
+            
+            <div class="data-card humi">
+                <div class="data-label">Độ ẩm</div>
+                <div class="data-value">
+                    <span id="humidity">0</span>
+                    <span class="data-unit">%</span>
+                </div>
+                <div id="humiTime">--:--:--</div>
+            </div>
+            
+            <div class="data-card gps">
+                <div class="data-label">Vị trí GPS</div>
+                <div class="coordinates">
+                    <div>Lat: <span id="latitude">0.000000</span></div>
+                    <div>Lng: <span id="longitude">0.000000</span></div>
+                </div>
+                <div id="gpsStatus">No GPS Signal</div>
+            </div>
+            
+            <div class="data-card time">
+                <div class="data-label">Thời gian cập nhật</div>
+                <div class="data-value" id="updateTime">--:--:--</div>
+                <div id="timestamp">0 giây trước</div>
+            </div>
+        </div>
+        
+        <div class="map-placeholder">
+            <h3>📍 Vị trí hiện tại</h3>
+            <div id="locationText">
+                Đang tải vị trí từ ESP32...
+            </div>
+            <div id="gpsInfo" style="margin-top: 10px; font-size: 14px; color: #666;">
+                <div>GPS Status: <span id="hasGPS">false</span></div>
+                <div>Satellites: <span id="satellites">0</span></div>
+                <div>Accuracy: <span id="accuracy">0.0</span> m</div>
+            </div>
+        </div>
+        
+        <div class="last-update" id="lastUpdate">
+            Dữ liệu sẽ tự động cập nhật mỗi 5 giây
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    
+    <script>
+        // Firebase configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyDUU-kfz-TOel8737LzAL6bVNbEhRWMOOs",
+            authDomain: "iot-map-log.firebaseapp.com",
+            databaseURL: "https://iot-map-log-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "iot-map-log",
+            storageBucket: "iot-map-log.appspot.com",
+            messagingSenderId: "1054872897926",
+            appId: "1:1054872897926:web:a0d181b9d1828779ea47b0"
+        };
+
+        // Initialize Firebase
+        const app = firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        // DOM Elements
+        const statusEl = document.getElementById('status');
+        const statusText = document.getElementById('statusText');
+        const connectionStatus = document.getElementById('connectionStatus');
+        
+        const tempEl = document.getElementById('temperature');
+        const humiEl = document.getElementById('humidity');
+        const latEl = document.getElementById('latitude');
+        const lngEl = document.getElementById('longitude');
+        const updateTimeEl = document.getElementById('updateTime');
+        const timestampEl = document.getElementById('timestamp');
+        const lastUpdateEl = document.getElementById('lastUpdate');
+        const hasGPSEl = document.getElementById('hasGPS');
+        const satellitesEl = document.getElementById('satellites');
+        const accuracyEl = document.getElementById('accuracy');
+        const locationText = document.getElementById('locationText');
+        const gpsStatusEl = document.getElementById('gpsStatus');
+
+        // Listen for data changes
+        database.ref('current_location').on('value', (snapshot) => {
+            const data = snapshot.val();
+            
+            if (data) {
+                // Update connection status
+                statusEl.className = 'status online';
+                statusText.textContent = '✅ Đang kết nối đến Firebase';
+                connectionStatus.textContent = 'Dữ liệu thời gian thực';
+                
+                // Update temperature and humidity
+                tempEl.textContent = data.temperature ? data.temperature.toFixed(1) : '0.0';
+                humiEl.textContent = data.humidity ? data.humidity.toFixed(0) : '0';
+                
+                // Update GPS coordinates
+                latEl.textContent = data.latitude ? data.latitude.toFixed(6) : '0.000000';
+                lngEl.textContent = data.longitude ? data.longitude.toFixed(6) : '0.000000';
+                
+                // Update GPS info
+                hasGPSEl.textContent = data.has_gps ? 'true' : 'false';
+                satellitesEl.textContent = data.satellites || '0';
+                accuracyEl.textContent = data.accuracy ? data.accuracy.toFixed(1) : '0.0';
+                
+                // Update GPS status display
+                if (data.has_gps) {
+                    gpsStatusEl.textContent = '✅ GPS Signal Available';
+                    gpsStatusEl.style.color = '#28a745';
+                } else {
+                    gpsStatusEl.textContent = '⚠ Using Default Location';
+                    gpsStatusEl.style.color = '#ffc107';
+                }
+                
+                // Update location text
+                if (data.has_gps) {
+                    locationText.innerHTML = `📍 <strong>Real GPS Location:</strong> ${data.latitude.toFixed(6)}, ${data.longitude.toFixed(6)}`;
+                } else {
+                    locationText.innerHTML = `🏠 <strong>Default Location (No GPS):</strong> ${data.latitude.toFixed(6)}, ${data.longitude.toFixed(6)}`;
+                }
+                
+                // Update time
+                if (data.timestamp) {
+                    const updateTime = new Date(data.timestamp * 1000);
+                    const now = new Date();
+                    const diffSeconds = Math.floor((now - updateTime) / 1000);
+                    
+                    updateTimeEl.textContent = updateTime.toLocaleTimeString('vi-VN');
+                    timestampEl.textContent = `${diffSeconds} giây trước`;
+                    
+                    // Update last update text
+                    lastUpdateEl.textContent = `Cập nhật lần cuối: ${updateTime.toLocaleString('vi-VN')}`;
+                }
+                
+                console.log('Data received:', data);
+                
+            } else {
+                // No data
+                statusEl.className = 'status offline';
+                statusText.textContent = '❌ Không có dữ liệu từ ESP32';
+                connectionStatus.textContent = 'Kiểm tra kết nối ESP32 và Firebase';
+            }
+        });
+
+        // Handle connection errors
+        database.ref('current_location').on('error', (error) => {
+            console.error('Firebase error:', error);
+            statusEl.className = 'status offline';
+            statusText.textContent = '❌ Lỗi kết nối Firebase';
+            connectionStatus.textContent = error.message || 'Unknown error';
+        });
+
+        // Initial message
+        console.log('Temperature Monitor started');
+        console.log('Waiting for data from ESP32...');
+        
+        // Auto-refresh connection status
+        setInterval(() => {
+            const connectionRef = database.ref('.info/connected');
+            connectionRef.on('value', (snap) => {
+                if (snap.val() === true) {
+                    statusEl.className = 'status online';
+                    statusText.textContent = '✅ Đang kết nối đến Firebase';
+                } else {
+                    statusEl.className = 'status offline';
+                    statusText.textContent = '❌ Mất kết nối Firebase';
+                }
+            });
+        }, 5000);
+    </script>
+</body>
+</html>
